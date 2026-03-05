@@ -1,0 +1,58 @@
+/*
+ * Pantilt.h - 2 moteurs, asservissement position (cascade) + vitesse
+ */
+
+#ifndef PANTILT_H
+#define PANTILT_H
+
+#include "Motor.h"
+
+class Pantilt {
+public:
+  Pantilt();
+  void begin(uint32_t freq = 20000, uint8_t resolution = 10);
+
+  void tachy_1();
+  void tachy_2();
+
+  // Boucle vitesse 100Hz
+  void update_tachy();
+  void update_speed_PID();
+  void update_motors_command();
+
+  // Boucle position 10Hz
+  void update_position();
+  void update_position_PID();
+
+  // Consignes position
+  void set_position_setpoints(float pos1_rad, float pos2_rad);
+
+  // Gains PID position
+  void set_pos_Kp(float Kp);
+  void set_pos_Ki(float Ki);
+  void set_pos_Kd(float Kd);
+
+  // Gains PID vitesse (fixes, deja regles)
+  void set_speed_Kp(float Kp);
+  void set_speed_Ki(float Ki);
+  void set_speed_Kd(float Kd);
+
+  // Getters
+  float get_omega1() const { return _omega1; }
+  float get_omega2() const { return _omega2; }
+  float get_position1() const { return _motor1.getPosition(); }
+  float get_position2() const { return _motor2.getPosition(); }
+  float get_position_setpoint1() const { return _motor1.getTargetPosition(); }
+  float get_position_setpoint2() const { return _motor2.getTargetPosition(); }
+  float get_speed_setpoint1() const { return _motor1.getSpeedSetpoint(); }
+  float get_speed_setpoint2() const { return _motor2.getSpeedSetpoint(); }
+  float get_pwm_corrected1() const { return _motor1.get_corrected_pwm(); }
+  float get_pwm_corrected2() const { return _motor2.get_corrected_pwm(); }
+
+private:
+  Motor _motor1, _motor2;
+  Motor* _motors_list[2];
+  float _omega1, _omega2;
+};
+
+#endif
