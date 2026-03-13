@@ -1,7 +1,8 @@
 /*
  * motor_pos - Asservissement position (cascade) 2 moteurs
  * Boucle position 10Hz -> consigne vitesse -> Boucle vitesse 100Hz -> PWM
- * Commandes: Sxx (position rad), Px Ix Dx (PID position)
+ * Commandes: Yxx (yaw phi deg), Wxx (pitch psi deg), Sxx Txx (theta1/2 rad),
+ *            Px Ix Dx (PID position)
  */
 
 #include "Pantilt.h"
@@ -34,46 +35,50 @@ void readSerial() {
   }
 }
 
+static float parseValueAfter(String str, int idx) {
+  if (idx == -1) return 0;
+  int sp = str.indexOf(' ', idx);
+  if (sp == -1) sp = str.length();
+  return str.substring(idx + 1, sp).toFloat();
+}
+
 void parseString(String str) {
+  int yIdx = str.indexOf('Y');
+  int wIdx = str.indexOf('W');
   int sIdx = str.indexOf('S');
   int tIdx = str.indexOf('T');
   int pIdx = str.indexOf('P');
   int iIdx = str.indexOf('I');
   int dIdx = str.indexOf('D');
 
+  if (yIdx != -1 || wIdx != -1) {
+    float phi = (yIdx != -1) ? parseValueAfter(str, yIdx) : 0;
+    float psi = (wIdx != -1) ? parseValueAfter(str, wIdx) : 0;
+    panTilt.set_yaw_pitch_deg(phi, psi, (yIdx != -1), (wIdx != -1));
+  }
   if (sIdx != -1) {
-    int sp = str.indexOf(' ', sIdx);
-    if (sp == -1) sp = str.length();
-    float v = str.substring(sIdx + 1, sp).toFloat();
+    float v = parseValueAfter(str, sIdx);
     panTilt.set_position_setpoints(v, panTilt.get_position_setpoint2());
   }
   if (tIdx != -1) {
-    int sp = str.indexOf(' ', tIdx);
-    if (sp == -1) sp = str.length();
-    float v = str.substring(tIdx + 1, sp).toFloat();
+    float v = parseValueAfter(str, tIdx);
     panTilt.set_position_setpoints(panTilt.get_position_setpoint1(), v);
   }
   if (pIdx != -1) {
-    int sp = str.indexOf(' ', pIdx);
-    if (sp == -1) sp = str.length();
-    panTilt.set_pos_Kp(str.substring(pIdx + 1, sp).toFloat());
+    panTilt.set_pos_Kp(parseValueAfter(str, pIdx));
   }
   if (iIdx != -1) {
-    int sp = str.indexOf(' ', iIdx);
-    if (sp == -1) sp = str.length();
-    panTilt.set_pos_Ki(str.substring(iIdx + 1, sp).toFloat());
+    panTilt.set_pos_Ki(parseValueAfter(str, iIdx));
   }
   if (dIdx != -1) {
-    int sp = str.indexOf(' ', dIdx);
-    if (sp == -1) sp = str.length();
-    panTilt.set_pos_Kd(str.substring(dIdx + 1, sp).toFloat());
+    panTilt.set_pos_Kd(parseValueAfter(str, dIdx));
   }
 }
 
 void setup() {
   Serial.begin(115200);
   delay(500);
-  Serial.println("pos_setpoint,position,speed_setpoint,omega");
+  Serial.println("phi_deg,psi_deg,theta1,theta2,pos_setpoint,position,speed_setpoint,omega");
 
   panTilt.begin(PWM_FREQ, PWM_RES);
 
@@ -105,10 +110,17 @@ void loop() {
     panTilt.update_position();
     panTilt.update_position_PID();
 
-    // Moteur 1 uniquement: setpoint position, position actuelle, setpoint vitesse, vitesse
-    Serial.print(panTilt.get_position_setpoint1(), 4);
+    Serial.print(panTilt.get_yaw_deg(), 2);
+    Serial.print(",");
+    Serial.print(panTilt.get_pitch_deg(), 2);
+    Serial.print(",");
+    Serial.print(panTilt.get_theta1_setpoint(), 4);
+    Serial.print(",");
+    Serial.print(panTilt.get_theta2_setpoint(), 4);
     Serial.print(",");
     Serial.print(panTilt.get_position1(), 4);
+    Serial.print(",");
+    Serial.print(panTilt.get_position2(), 4);
     Serial.print(",");
     Serial.print(panTilt.get_speed_setpoint1(), 4);
     Serial.print(",");

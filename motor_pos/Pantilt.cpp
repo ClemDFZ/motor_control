@@ -1,5 +1,7 @@
 /*
  * Pantilt.cpp - 2 moteurs, cascade position (10Hz) -> vitesse (100Hz)
+ * Kinematics: phi = r1/(2*r2)*(theta1-theta2), psi = (theta1+theta2)/2
+ * Inverse: theta1 = psi + (r2/r1)*phi, theta2 = psi - (r2/r1)*phi
  */
 
 #include "Pantilt.h"
@@ -13,10 +15,12 @@
 #define ENC2_A      34
 #define ENC2_B      35
 
+#define DEG_TO_RAD   (PI / 180.0f)
+
 Pantilt::Pantilt()
   : _motor1(MOT1_PWM_A, MOT1_PWM_B, ENC1_A, ENC1_B),
     _motor2(MOT2_PWM_A, MOT2_PWM_B, ENC2_A, ENC2_B),
-    _omega1(0), _omega2(0) {
+    _omega1(0), _omega2(0), _r1(15.0f), _r2(30.0f), _phi_rad(0), _psi_rad(0) {
   _motors_list[0] = &_motor1;
   _motors_list[1] = &_motor2;
 }
@@ -60,6 +64,21 @@ void Pantilt::update_position_PID() {
 void Pantilt::set_position_setpoints(float pos1_rad, float pos2_rad) {
   _motor1.setTargetPosition(pos1_rad);
   _motor2.setTargetPosition(pos2_rad);
+}
+
+void Pantilt::set_kinematics(float r1, float r2) {
+  _r1 = r1;
+  _r2 = r2;
+}
+
+void Pantilt::set_yaw_pitch_deg(float phi_deg, float psi_deg, bool update_phi, bool update_psi) {
+  if (update_phi) _phi_rad = phi_deg * DEG_TO_RAD;
+  if (update_psi) _psi_rad = psi_deg * DEG_TO_RAD;
+
+  float coeff = _r2 / _r1;
+  float theta1 = _psi_rad + coeff * _phi_rad;
+  float theta2 = _psi_rad - coeff * _phi_rad;
+  set_position_setpoints(theta1, -theta2);
 }
 
 // --- Gains PID position ---

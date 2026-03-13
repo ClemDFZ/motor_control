@@ -17,7 +17,7 @@ Motor::Motor(uint8_t pinPWM_A, uint8_t pinPWM_B, uint8_t pinEncoderA, uint8_t pi
     _previous_pwm(0),
     _speed_sum_error(0), _speed_previous_error(0), _lastEncoderState(0),
     _target_position(0), _current_position(0),
-    _pos_Kp(10.0f), _pos_Ki(0.1f), _pos_Kd(0),
+    _pos_Kp(10.0f), _pos_Ki(0.5f), _pos_Kd(0),
     _pos_sum_error(0), _pos_previous_error(0), _max_speed_setpoint(3.0f) {
   for (int i = 0; i < _SPEED_MEAS_AVG_MAX; i++) _rot_speed_list[i] = 0;
 }

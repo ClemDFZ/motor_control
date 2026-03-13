@@ -74,7 +74,7 @@ private:
   float _target_position;
   float _current_position;
   float _pos_Kp = 10.0;
-  float _pos_Ki = 0.1;
+  float _pos_Ki = 0.5;
   float _pos_Kd = 0.0;
   float _pos_sum_error;
   float _pos_previous_error;
