@@ -3,6 +3,7 @@
  * Boucle position 10Hz -> consigne vitesse -> Boucle vitesse 100Hz -> PWM
  * Commandes: Yxx (yaw phi deg), Wxx (pitch psi deg), Sxx Txx (theta1/2 rad),
  *            Px Ix Dx (PID position)
+ * Joystick: VRX 32, VRY 33, SW 25. Click SW to toggle joystick mode. [-50,50]=[-50°,50°]
  */
 
 #include "Pantilt.h"
@@ -16,9 +17,33 @@ Pantilt panTilt;
 #define POS_HZ     10
 #define POS_MS     (1000 / POS_HZ)
 
+#define JOY_VRX  32
+#define JOY_VRY  33
+#define JOY_SW   25
+#define ADC_MAX  4095
+#define CALIB_SAMPLES  50
+#define RANGE_SCALE  9
+
+int centerX, centerY;
+bool joystickMode = false;
+bool lastSw = true;
+unsigned long swPressTime = 0;
+#define DEBOUNCE_MS  50
+
 unsigned long lastSpeedSample = 0;
 unsigned long lastPosSample   = 0;
 String receivedData = "";
+
+static int joyRawToOffset(int raw, int center) {
+  int delta = raw - center;
+  int halfRange = (center > (ADC_MAX / 2)) ? center : (ADC_MAX - center);
+  halfRange = (halfRange * RANGE_SCALE) / 10;
+  if (halfRange < 100) halfRange = 100;
+  int val = (delta * 50) / halfRange;
+  if (val < -50) val = -50;
+  if (val > 50) val = 50;
+  return val;
+}
 
 void IRAM_ATTR enc1ISR() { panTilt.tachy_1(); }
 void IRAM_ATTR enc2ISR() { panTilt.tachy_2(); }
@@ -78,9 +103,21 @@ void parseString(String str) {
 void setup() {
   Serial.begin(115200);
   delay(500);
-  Serial.println("phi_deg,psi_deg,theta1,theta2,pos_setpoint,position,speed_setpoint,omega");
+  Serial.println("joystick,phi_deg,psi_deg,theta1,theta2,pos_setpoint,position,speed_setpoint,omega");
 
   panTilt.begin(PWM_FREQ, PWM_RES);
+
+  pinMode(JOY_SW, INPUT_PULLUP);
+  analogReadResolution(12);
+  analogSetAttenuation(ADC_11db);
+  long sumX = 0, sumY = 0;
+  for (int i = 0; i < CALIB_SAMPLES; i++) {
+    sumX += analogRead(JOY_VRX);
+    sumY += analogRead(JOY_VRY);
+    delay(5);
+  }
+  centerX = sumX / CALIB_SAMPLES;
+  centerY = sumY / CALIB_SAMPLES;
 
   attachInterrupt(digitalPinToInterrupt(26), enc1ISR, CHANGE);
   attachInterrupt(digitalPinToInterrupt(27), enc1ISR, CHANGE);
@@ -107,9 +144,26 @@ void loop() {
   // Boucle position 10Hz
   if (now - lastPosSample >= POS_MS) {
     lastPosSample = now;
+
+    bool sw = (digitalRead(JOY_SW) == LOW);
+    if (sw && !lastSw && (now - swPressTime > DEBOUNCE_MS)) {
+      joystickMode = !joystickMode;
+      swPressTime = now;
+    }
+    lastSw = sw;
+
+    if (joystickMode) {
+      int joyX = joyRawToOffset(analogRead(JOY_VRX), centerX);
+      int joyY = joyRawToOffset(analogRead(JOY_VRY), centerY);
+      /* Inverted: push right → negative yaw, push up → negative pitch */
+      panTilt.set_yaw_pitch_deg((float)joyY, (float)-joyX, true, true);
+    }
+
     panTilt.update_position();
     panTilt.update_position_PID();
 
+    Serial.print(joystickMode ? "1" : "0");
+    Serial.print(",");
     Serial.print(panTilt.get_yaw_deg(), 2);
     Serial.print(",");
     Serial.print(panTilt.get_pitch_deg(), 2);
